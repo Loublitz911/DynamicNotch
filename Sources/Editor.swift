@@ -302,6 +302,21 @@ struct ItemEditor: View {
                 }
             }
 
+        case .batteries:
+            Toggle("MacBook anzeigen", isOn: Binding(get: { item.showMac ?? true }, set: { item.showMac = $0 }))
+            field("iPhone und iPad") {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Verbinde dein iPhone einmal per Kabel, wähle es in der Finder-Seitenleiste aus und schalte „Dieses iPhone anzeigen, wenn WLAN verbunden ist“ ein. Danach erscheint sein Akku auch ohne Kabel, solange beide im selben WLAN sind.")
+                        .font(.system(size: 12)).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button("Finder öffnen") {
+                        NSWorkspace.shared.open(URL(fileURLWithPath: "/System/Library/CoreServices/Finder.app"))
+                    }
+                    .controlSize(.small)
+                }
+            }
+            note("AirPods erscheinen, solange sie verbunden sind oder ihr Case in der Nähe geöffnet wird. Danach siehst du gedimmt den letzten Stand.")
+
         case .calendar:
             if !calendar.hasAccess {
                 Button("Kalenderzugriff erlauben") { calendar.requestAccess() }

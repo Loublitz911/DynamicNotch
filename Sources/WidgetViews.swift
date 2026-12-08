@@ -48,6 +48,7 @@ struct WidgetHost: View {
         case .calendar: CalendarWidget(size: item.size)
         case .clock: ClockWidget(size: item.size)
         case .battery: BatteryWidget(size: item.size)
+        case .batteries: BatteriesWidget(item: item)
         case .power: PowerWidget(size: item.size)
         case .system: SystemWidget(size: item.size)
         case .notes: NotesWidget(item: item)
@@ -855,6 +856,147 @@ struct Sparkline: View {
             }
         }
         .frame(maxHeight: .infinity)
+    }
+}
+
+// MARK: - Batterien (wie Apples Widget)
+
+struct BatteriesWidget: View {
+    @EnvironmentObject var mac: BatteryMonitor
+    @EnvironmentObject var devices: DeviceBatteryMonitor
+    let item: WidgetItem
+
+    private var size: WidgetSize { item.size }
+
+    private struct Entry: Identifiable {
+        let id: String
+        let name: String
+        let symbol: String
+        let level: Int
+        let charging: Bool
+        let lastSeen: Date?
+    }
+
+    private var entries: [Entry] {
+        var list = devices.devices.map {
+            Entry(id: $0.id, name: $0.name, symbol: $0.symbol, level: $0.level, charging: $0.charging, lastSeen: $0.lastSeen)
+        }
+        // Das MacBook kommt zuletzt und lässt sich ausblenden
+        if mac.hasBattery && (item.showMac ?? true) {
+            list.append(Entry(id: "mac", name: "MacBook", symbol: "laptopcomputer", level: mac.level,
+                              charging: mac.charging || mac.pluggedIn, lastSeen: nil))
+        }
+        return Array(list.prefix(4))
+    }
+
+    // Farben wie in Apples Widget
+    private static let green = Color(red: 0.19, green: 0.82, blue: 0.35)
+    private static let red = Color(red: 1, green: 0.27, blue: 0.23)
+    private static let track = Color.white.opacity(0.16)
+    private static let surface = Color(white: 0.11)
+
+    var body: some View {
+        let items = entries
+        content(items)
+            .padding(size == .medium ? 14 : 14)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Self.surface))
+    }
+
+    @ViewBuilder private func content(_ items: [Entry]) -> some View {
+        if size == .medium {
+            // Mittel: vier Ringe nebeneinander, Prozent darunter
+            HStack(spacing: 0) {
+                ForEach(0..<4, id: \.self) { i in
+                    VStack(spacing: 8) {
+                        if i < items.count {
+                            ring(items[i], diameter: 48)
+                            Text("\(items[i].level) %")
+                                .font(.system(size: 14, weight: .semibold))
+                                .monospacedDigit()
+                                .foregroundStyle(.white.opacity(items[i].lastSeen == nil ? 1 : 0.45))
+                        } else {
+                            emptyRing(diameter: 48)
+                            Text(" ").font(.system(size: 14, weight: .semibold))
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                    .help(i < items.count ? tooltip(items[i]) : "")
+                }
+            }
+        } else if items.count <= 1, let e = items.first {
+            // Klein mit einem Gerät: großer Ring, Prozent darunter
+            VStack(spacing: 8) {
+                ring(e, diameter: 66)
+                Text("\(e.level) %")
+                    .font(.system(size: 20, weight: .semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(.white.opacity(e.lastSeen == nil ? 1 : 0.45))
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .help(tooltip(e))
+        } else {
+            // Klein mit mehreren Geräten: 2 × 2 Ringe mit Abstand
+            Grid(horizontalSpacing: 12, verticalSpacing: 12) {
+                ForEach(0..<2, id: \.self) { row in
+                    GridRow {
+                        ForEach(0..<2, id: \.self) { col in
+                            let i = row * 2 + col
+                            if i < items.count {
+                                ring(items[i], diameter: 40).help(tooltip(items[i]))
+                            } else {
+                                emptyRing(diameter: 40)
+                            }
+                        }
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    private func tooltip(_ e: Entry) -> String {
+        guard let seen = e.lastSeen else { return "\(e.name): \(e.level) %" }
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "de_DE")
+        f.dateFormat = Calendar.current.isDateInToday(seen) ? "HH:mm" : "E HH:mm"
+        return "\(e.name): \(e.level) % (zuletzt \(f.string(from: seen)))"
+    }
+
+    private func emptyRing(diameter: CGFloat) -> some View {
+        Circle()
+            .inset(by: diameter * 0.045)
+            .stroke(Self.track, lineWidth: diameter * 0.09)
+            .frame(width: diameter, height: diameter)
+    }
+
+    /// Ring liegt komplett innerhalb seines Rahmens, damit sich nichts überlappt
+    private func ring(_ e: Entry, diameter: CGFloat) -> some View {
+        let line = diameter * 0.09
+        let stale = e.lastSeen != nil
+        let color = stale ? Color.white.opacity(0.35) : (e.level <= 20 && !e.charging ? Self.red : Self.green)
+        return ZStack {
+            Circle().inset(by: line / 2).stroke(Self.track, lineWidth: line)
+            Circle()
+                .inset(by: line / 2)
+                .trim(from: 0, to: max(0.01, min(1, Double(e.level) / 100)))
+                .stroke(color, style: StrokeStyle(lineWidth: line, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+            Image(systemName: e.symbol)
+                .font(.system(size: diameter * 0.36, weight: .regular))
+                .foregroundStyle(.white.opacity(stale ? 0.45 : 1))
+            if e.charging && !stale {
+                // Blitz oben auf dem Ring, ausgestanzt wie bei Apple
+                Image(systemName: "bolt.fill")
+                    .font(.system(size: diameter * 0.19, weight: .heavy))
+                    .foregroundStyle(.white)
+                    .frame(width: diameter * 0.3, height: diameter * 0.3)
+                    .background(Circle().fill(Self.surface))
+                    .offset(y: -diameter / 2 + line / 2)
+            }
+        }
+        .frame(width: diameter, height: diameter)
+        .animation(.spring(response: 0.6, dampingFraction: 0.85), value: e.level)
     }
 }
 

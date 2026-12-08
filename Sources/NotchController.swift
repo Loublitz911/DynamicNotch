@@ -37,6 +37,7 @@ final class NotchController: NSObject {
     let media = NowPlayingController()
     let weather = WeatherModel()
     let battery = BatteryMonitor()
+    let devices = DeviceBatteryMonitor()
     let calendar = CalendarModel()
     let system = SystemMonitor()
     let power = WattMeterClient()
@@ -51,6 +52,7 @@ final class NotchController: NSObject {
                 .environmentObject(self.media)
                 .environmentObject(self.weather)
                 .environmentObject(self.battery)
+                .environmentObject(self.devices)
                 .environmentObject(self.calendar)
                 .environmentObject(self.system)
                 .environmentObject(self.power)
@@ -79,6 +81,7 @@ final class NotchController: NSObject {
             .environmentObject(media)
             .environmentObject(weather)
             .environmentObject(battery)
+            .environmentObject(devices)
             .environmentObject(calendar)
             .environmentObject(system)
             .environmentObject(power)
@@ -111,7 +114,8 @@ final class NotchController: NSObject {
         }.store(in: &cancellables)
 
         media.start()
-        refreshWidgets()
+        // Widgets erst nach dem Anzeigen laden, damit der Start nicht blockiert
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.refreshWidgets() }
 
 
         // Nur zum Testen: NOTCH_DEBUG_OPEN=home|shelf hält den Notch geöffnet
@@ -308,7 +312,8 @@ final class NotchController: NSObject {
             ticks += 1
             if ticks % 14 == 0, self.model.isOpen {
                 if self.store.has(.system) { self.system.refresh() }
-                if self.store.has(.battery) { self.battery.refresh() }
+                if self.store.has(.battery) || self.store.has(.batteries) { self.battery.refresh() }
+                if self.store.has(.batteries) { self.devices.refresh() }
                 self.runner.refresh(self.store.items)
             }
         }
@@ -386,7 +391,8 @@ final class NotchController: NSObject {
 
     private func refreshWidgets() {
         if store.has(.weather) { weather.refresh() }
-        if store.has(.battery) { battery.refresh() }
+        if store.has(.battery) || store.has(.batteries) { battery.refresh() }
+        if store.has(.batteries) { devices.refresh() }
         if store.has(.calendar) { calendar.refresh() }
         if store.has(.system) { system.refresh() }
         runner.refresh(store.items)

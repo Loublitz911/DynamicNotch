@@ -4,7 +4,7 @@ import SwiftUI
 // MARK: - Widget-Katalog
 
 enum WidgetKind: String, Codable, CaseIterable, Identifiable {
-    case podcast, nowPlaying, weather, calendar, clock, battery, power, system, notes, apps, command
+    case podcast, nowPlaying, weather, calendar, clock, battery, batteries, power, system, notes, apps, command
 
     var id: String { rawValue }
 
@@ -16,6 +16,7 @@ enum WidgetKind: String, Codable, CaseIterable, Identifiable {
         case .calendar: return "Kalender"
         case .clock: return "Uhr"
         case .battery: return "Batterie"
+        case .batteries: return "Batterien"
         case .power: return "Wattmeter"
         case .system: return "System"
         case .notes: return "Notiz"
@@ -32,6 +33,7 @@ enum WidgetKind: String, Codable, CaseIterable, Identifiable {
         case .calendar: return "calendar"
         case .clock: return "clock.fill"
         case .battery: return "battery.75percent"
+        case .batteries: return "airpods"
         case .power: return "bolt.fill"
         case .system: return "cpu"
         case .notes: return "note.text"
@@ -48,6 +50,7 @@ enum WidgetKind: String, Codable, CaseIterable, Identifiable {
         case .calendar: return Color(red: 1, green: 0.27, blue: 0.23)
         case .clock: return Color(white: 0.55)
         case .battery: return Color(red: 0.2, green: 0.8, blue: 0.35)
+        case .batteries: return Color(red: 0.25, green: 0.78, blue: 0.4)
         case .power: return Color(red: 1, green: 0.72, blue: 0.1)
         case .system: return Color(red: 0.3, green: 0.75, blue: 0.85)
         case .notes: return Color(red: 1, green: 0.8, blue: 0.2)
@@ -64,6 +67,7 @@ enum WidgetKind: String, Codable, CaseIterable, Identifiable {
         case .calendar: return "Datum, Woche und nächste Termine."
         case .clock: return "Große Uhrzeit mit Datum."
         case .battery: return "Akkustand und Restlaufzeit."
+        case .batteries: return "Akkus von iPhone, AirPods, Maus und Mac – wie Apples Widget."
         case .power: return "Verbrauch, Laden und Restzeit aus der App WattMeter."
         case .system: return "Auslastung von Prozessor, Grafik und Arbeitsspeicher."
         case .notes: return "Ein Text, den du selbst schreibst."
@@ -99,6 +103,8 @@ struct WidgetItem: Codable, Identifiable, Equatable {
     var apps: [String] = []
     /// Eigenes Widget: Aktualisierung in Sekunden
     var interval: Double = 60
+    /// Batterien: MacBook anzeigen (nil = ja)
+    var showMac: Bool?
 
     init(kind: WidgetKind) {
         self.kind = kind
