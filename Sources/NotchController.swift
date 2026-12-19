@@ -69,6 +69,7 @@ final class NotchController: NSObject {
     private var pollTimer: Timer?
     private var dragChangeCount = NSPasteboard(name: .drag).changeCount
     private var fileDragActive = false
+    private var dragWatchTimer: Timer?
 
     private var centerX: CGFloat = 0
     private var topY: CGFloat = 0
@@ -200,6 +201,7 @@ final class NotchController: NSObject {
         switch event.type {
         case .leftMouseDown, .rightMouseDown:
             dragChangeCount = NSPasteboard(name: .drag).changeCount
+            if event.type == .leftMouseDown { startDragWatch() }
             if !local && model.isOpen && !activeRect.contains(NSEvent.mouseLocation) {
                 close()
                 return
@@ -220,6 +222,33 @@ final class NotchController: NSObject {
         default: break
         }
         mouseMoved()
+    }
+
+    /// Während eine Datei gezogen wird, liefert macOS keine Maus-Ereignisse an andere Apps.
+    /// Deshalb wird, solange die Maustaste gedrückt ist, selbst nachgeschaut.
+    private func startDragWatch() {
+        dragWatchTimer?.invalidate()
+        dragWatchTimer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] t in
+            guard let self else { t.invalidate(); return }
+            if NSEvent.pressedMouseButtons & 1 == 0 {
+                t.invalidate()
+                self.dragWatchTimer = nil
+                if self.fileDragActive {
+                    self.fileDragActive = false
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.mouseMoved() }
+                }
+                return
+            }
+            if !self.fileDragActive {
+                let pb = NSPasteboard(name: .drag)
+                if pb.changeCount != self.dragChangeCount,
+                   pb.types?.contains(.fileURL) == true {
+                    self.fileDragActive = true
+                }
+            }
+            if self.fileDragActive { self.mouseMoved() }
+        }
+        RunLoop.main.add(dragWatchTimer!, forMode: .common)
     }
 
     private func mouseMoved() {
